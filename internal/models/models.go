@@ -8,6 +8,7 @@ const AtlasVersion = "0.2.0" // Ported to Go
 // Config represents the application configuration
 type Config struct {
 	ImmichURL    string  `json:"immichUrl"`
+	PublicURL    string  `json:"publicUrl,omitempty"`
 	APIKey       string  `json:"apiKey"`
 	RefreshHours float64 `json:"refreshHours"`
 }
@@ -15,11 +16,13 @@ type Config struct {
 // ConfigStatus is returned by the /api/config GET endpoint
 type ConfigStatus struct {
 	ImmichURL        string `json:"immichUrl"`
+	PublicURL        string `json:"publicUrl,omitempty"`
 	APIKeySet        bool   `json:"apiKeySet"`
 	RefreshHours     float64 `json:"refreshHours"`
 	UploadDirMounted bool   `json:"uploadDirMounted"`
 	EnvLocked        struct {
 		URL          bool `json:"url"`
+		PublicURL    bool `json:"publicUrl"`
 		Key          bool `json:"key"`
 		RefreshHours bool `json:"refreshHours"`
 	} `json:"envLocked"`
@@ -77,6 +80,7 @@ type ReportData struct {
 
 type ServerInfo struct {
 	URL          string `json:"url"`
+	PublicURL    string `json:"publicUrl,omitempty"`
 	Version      string `json:"version"`
 	AtlasVersion string `json:"atlasVersion"`
 }

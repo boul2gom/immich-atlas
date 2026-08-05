@@ -88,7 +88,8 @@ overrides (they take precedence and lock the corresponding UI field):
 
 | Variable | Default | Description |
 |---|---|---|
-| `IMMICH_URL` | — | Immich server URL, e.g. `http://192.168.1.10:2283` |
+| `IMMICH_URL` | — | Immich server URL, e.g. `http://immich:2283` (used for API calls) |
+| `IMMICH_PUBLIC_URL` | — | (Optional) Public display URL, e.g. `https://photos.example.com` (used for clickable links) |
 | `IMMICH_API_KEY` | — | Immich API key |
 | `REFRESH_HOURS` | `24` | Auto-refresh interval in hours |
 | `UPLOAD_DIR` | `/upload` | Where the Immich upload folder is mounted (read-only) |

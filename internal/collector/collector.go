@@ -462,7 +462,7 @@ func Collect(ctx context.Context, client *immich.Client) (*models.ReportData, er
 
 	// Prepare final
 	data := &models.ReportData{
-		Server: models.ServerInfo{URL: config.Get().ImmichURL, Version: about.Version, AtlasVersion: models.AtlasVersion},
+		Server: models.ServerInfo{URL: config.Get().ImmichURL, PublicURL: config.Get().PublicURL, Version: about.Version, AtlasVersion: models.AtlasVersion},
 		Totals: totals,
 		UsageByUser: func() []models.UserUsage {
 			var u []models.UserUsage

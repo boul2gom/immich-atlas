@@ -202,14 +202,23 @@ func main() {
 			return
 		}
 		
+		st := config.GetStatus()
 		c := config.Get()
-		newURL := body.ImmichURL
-		if c.ImmichURL != "" {
+		
+		newURL := strings.TrimRight(body.ImmichURL, "/")
+		if st.EnvLocked.URL {
 			newURL = c.ImmichURL
 		}
 		
+		newPublicURL := strings.TrimRight(body.PublicURL, "/")
+		if st.EnvLocked.PublicURL {
+			newPublicURL = c.PublicURL
+		}
+		
 		newKey := body.APIKey
-		if c.APIKey != "" {
+		if st.EnvLocked.Key {
+			newKey = c.APIKey
+		} else if newKey == "" {
 			newKey = c.APIKey
 		}
 		
@@ -235,6 +244,7 @@ func main() {
 		
 		err := config.Save(models.Config{
 			ImmichURL:    newURL,
+			PublicURL:    newPublicURL,
 			APIKey:       newKey,
 			RefreshHours: rh,
 		})

@@ -13,6 +13,7 @@ import (
 
 var (
 	envURL          string
+	envPublicURL    string
 	envKey          string
 	envRefreshHours float64
 	dataDir         string
@@ -42,6 +43,9 @@ func init() {
 
 	if u := os.Getenv("IMMICH_URL"); u != "" {
 		envURL = strings.TrimRight(u, "/")
+	}
+	if pu := os.Getenv("IMMICH_PUBLIC_URL"); pu != "" {
+		envPublicURL = strings.TrimRight(pu, "/")
 	}
 	envKey = os.Getenv("IMMICH_API_KEY")
 	if rh := os.Getenv("REFRESH_HOURS"); rh != "" {
@@ -98,11 +102,15 @@ func Get() models.Config {
 
 	c := models.Config{
 		ImmichURL:    envURL,
+		PublicURL:    envPublicURL,
 		APIKey:       envKey,
 		RefreshHours: envRefreshHours,
 	}
 	if c.ImmichURL == "" {
 		c.ImmichURL = fileConfig.ImmichURL
+	}
+	if c.PublicURL == "" {
+		c.PublicURL = fileConfig.PublicURL
 	}
 	if c.APIKey == "" {
 		c.APIKey = fileConfig.APIKey
@@ -126,6 +134,7 @@ func GetStatus() models.ConfigStatus {
 	c := Get()
 	var st models.ConfigStatus
 	st.ImmichURL = c.ImmichURL
+	st.PublicURL = c.PublicURL
 	st.APIKeySet = c.APIKey != ""
 	st.RefreshHours = c.RefreshHours
 	
@@ -133,6 +142,7 @@ func GetStatus() models.ConfigStatus {
 	st.UploadDirMounted = err == nil
 
 	st.EnvLocked.URL = envURL != ""
+	st.EnvLocked.PublicURL = envPublicURL != ""
 	st.EnvLocked.Key = envKey != ""
 	st.EnvLocked.RefreshHours = envRefreshHours > 0
 
