@@ -89,7 +89,7 @@ func Save(c models.Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(GetConfigFilePath(), b, 0644)
+	return os.WriteFile(GetConfigFilePath(), b, 0600)
 }
 
 func Get() models.Config {

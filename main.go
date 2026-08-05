@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"embed"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,13 +20,19 @@ import (
 	"github.com/guimartins/immich-atlas/internal/models"
 	"github.com/guimartins/immich-atlas/internal/storage"
 	"github.com/lmittmann/tint"
+	"github.com/tdewolff/minify/v2"
+	"github.com/tdewolff/minify/v2/css"
+	"github.com/tdewolff/minify/v2/html"
+	"github.com/tdewolff/minify/v2/js"
 )
 
 //go:embed web/index.html
 var webFS embed.FS
 
 var (
-	refreshMu sync.Mutex
+	refreshMu    sync.Mutex
+	minifiedHTML []byte
+	gzippedHTML  []byte
 )
 
 func initLogger() {
@@ -31,6 +40,36 @@ func initLogger() {
 		Level:      slog.LevelDebug,
 		TimeFormat: time.TimeOnly,
 	})))
+}
+
+func prepareFrontend() {
+	raw, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		slog.Error("Failed to read embedded index.html", "error", err)
+		return
+	}
+
+	m := minify.New()
+	m.AddFunc("text/html", html.Minify)
+	m.AddFunc("text/css", css.Minify)
+	m.AddFunc("application/javascript", js.Minify)
+
+	minified, err := m.Bytes("text/html", raw)
+	if err != nil {
+		slog.Error("Failed to minify frontend", "error", err)
+		minifiedHTML = raw
+	} else {
+		minifiedHTML = minified
+	}
+
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	if _, err := gz.Write(minifiedHTML); err == nil {
+		gz.Close()
+		gzippedHTML = b.Bytes()
+	} else {
+		slog.Error("Failed to gzip frontend", "error", err)
+	}
 }
 
 func triggerRefresh(ctx context.Context) bool {
@@ -72,17 +111,39 @@ func triggerRefresh(ctx context.Context) bool {
 	return true
 }
 
-func jsonResponse(w http.ResponseWriter, code int, data interface{}) {
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	Writer *gzip.Writer
+}
+
+func (w gzipResponseWriter) Write(b []byte) (int, error) {
+	return w.Writer.Write(b)
+}
+
+func jsonResponse(w http.ResponseWriter, r *http.Request, code int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(code)
-	if err := json.NewEncoder(w).Encode(data); err != nil {
-		slog.Error("Failed to write JSON response", "error", err)
+	
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(code)
+		gz := gzip.NewWriter(w)
+		defer gz.Close()
+		if err := json.NewEncoder(gz).Encode(data); err != nil {
+			slog.Error("Failed to write JSON response", "error", err)
+		}
+	} else {
+		w.WriteHeader(code)
+		if err := json.NewEncoder(w).Encode(data); err != nil {
+			slog.Error("Failed to write JSON response", "error", err)
+		}
 	}
 }
 
 func main() {
 	initLogger()
 	slog.Info("Starting Immich Atlas (Go Backend)", "version", models.AtlasVersion)
+	
+	prepareFrontend()
 	
 	storage.Init()
 	rep := storage.GetReport()
@@ -97,18 +158,25 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		b, _ := webFS.ReadFile("web/index.html")
+		
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(b)
+		w.Header().Set("Cache-Control", "public, max-age=86400, must-revalidate")
+		
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && len(gzippedHTML) > 0 {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Write(gzippedHTML)
+		} else {
+			w.Write(minifiedHTML)
+		}
 	})
 	
 	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
 		rep := storage.GetReport()
 		if rep == nil {
-			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "no report yet"})
+			jsonResponse(w, r, http.StatusNotFound, map[string]string{"error": "no report yet"})
 			return
 		}
-		jsonResponse(w, http.StatusOK, rep)
+		jsonResponse(w, r, http.StatusOK, rep)
 	})
 	
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
@@ -120,17 +188,17 @@ func main() {
 		if rep != nil {
 			st.GeneratedAt = rep.GeneratedAt
 		}
-		jsonResponse(w, http.StatusOK, st)
+		jsonResponse(w, r, http.StatusOK, st)
 	})
 	
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
-		jsonResponse(w, http.StatusOK, config.GetStatus())
+		jsonResponse(w, r, http.StatusOK, config.GetStatus())
 	})
 	
 	mux.HandleFunc("POST /api/config", func(w http.ResponseWriter, r *http.Request) {
 		var body models.Config
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+			jsonResponse(w, r, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 			return
 		}
 		
@@ -146,7 +214,7 @@ func main() {
 		}
 		
 		if newURL == "" || newKey == "" {
-			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "immichUrl and apiKey are required"})
+			jsonResponse(w, r, http.StatusBadRequest, map[string]string{"error": "immichUrl and apiKey are required"})
 			return
 		}
 		
@@ -156,7 +224,7 @@ func main() {
 		if err := client.Do(r.Context(), "GET", "/server/about", nil, &about); err != nil {
 			slog.Error("Failed to reach Immich server during config", "error", err)
 			msg := fmt.Sprintf("Could not validate API key against %s: %v", newURL, err)
-			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": msg})
+			jsonResponse(w, r, http.StatusBadRequest, map[string]string{"error": msg})
 			return
 		}
 		
@@ -172,11 +240,11 @@ func main() {
 		})
 		if err != nil {
 			slog.Error("Failed to save config", "error", err, "dataDir", config.GetDataDir())
-			jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "failed to save config"})
+			jsonResponse(w, r, http.StatusInternalServerError, map[string]string{"error": "failed to save config"})
 			return
 		}
 		
-		jsonResponse(w, http.StatusOK, map[string]interface{}{"ok": true, "immichVersion": about.Version})
+		jsonResponse(w, r, http.StatusOK, map[string]interface{}{"ok": true, "immichVersion": about.Version})
 		
 		if storage.GetReport() == nil {
 			triggerRefresh(context.Background())
@@ -185,11 +253,11 @@ func main() {
 	
 	mux.HandleFunc("POST /api/refresh", func(w http.ResponseWriter, r *http.Request) {
 		if !config.IsConfigured() {
-			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "not configured"})
+			jsonResponse(w, r, http.StatusBadRequest, map[string]string{"error": "not configured"})
 			return
 		}
 		started := triggerRefresh(context.Background())
-		jsonResponse(w, http.StatusAccepted, map[string]interface{}{"started": started})
+		jsonResponse(w, r, http.StatusAccepted, map[string]interface{}{"started": started})
 	})
 	
 	// Background scheduler

@@ -10,7 +10,20 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/immich-atlas
 
 jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Go Vet
+        run: go vet ./...
+      - name: Go Test
+        run: go test ./...
+
   build:
+    needs: test-and-lint
     runs-on: ubuntu-latest
     permissions:
       contents: read

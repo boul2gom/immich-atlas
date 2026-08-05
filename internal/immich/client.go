@@ -27,6 +27,7 @@ func NewClient(url, apiKey string) *Client {
 				MaxIdleConns:        100,
 				MaxIdleConnsPerHost: 100,
 				IdleConnTimeout:     90 * time.Second,
+				ForceAttemptHTTP2:   true,
 			},
 		},
 	}
