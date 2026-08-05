@@ -315,11 +315,11 @@ function buildHighlightsHtml(d) {
   }
   if (d.people && d.people.length) {
     const top = d.people[0];
-    items.push({ icon: ICONS.person, color: 'var(--s5)', value: esc(top.name), label: `appears most — ${fmtN(top.count)} items`, url: top.id ? `${d.server.url}/people/${top.id}` : null });
+    items.push({ icon: ICONS.person, color: 'var(--s5)', value: esc(top.name), label: `appears most — ${fmtN(top.count)} items`, url: top.id ? `${d.server.displayUrl}/people/${top.id}` : null });
   }
   if (d.albums && d.albums.length) {
     const top = d.albums[0];
-    items.push({ icon: ICONS.album, color: 'var(--s4)', value: esc(top.name), label: `biggest album — ${fmtB(top.bytes)}`, url: top.id ? `${d.server.url}/albums/${top.id}` : null });
+    items.push({ icon: ICONS.album, color: 'var(--s4)', value: esc(top.name), label: `biggest album — ${fmtB(top.bytes)}`, url: top.id ? `${d.server.displayUrl}/albums/${top.id}` : null });
   }
   if (d.byCamera && d.byCamera.length) {
     const top = d.byCamera[0];
@@ -327,7 +327,7 @@ function buildHighlightsHtml(d) {
   }
   if (d.topVideos && d.topVideos.length) {
     const top = [...d.topVideos].sort((a, b) => b.size - a.size)[0];
-    items.push({ icon: ICONS.play, color: 'var(--s7)', value: fmtB(top.size), label: `largest video${top.durationSec > 0 ? ' · ' + fmtDur(top.durationSec) : ''}`, url: top.id ? `${d.server.url}/photos/${top.id}` : null });
+    items.push({ icon: ICONS.play, color: 'var(--s7)', value: fmtB(top.size), label: `largest video${top.durationSec > 0 ? ' · ' + fmtDur(top.durationSec) : ''}`, url: top.id ? `${d.server.displayUrl}/photos/${top.id}` : null });
   }
   if (!items.length) return '';
   return `<h2>Highlights</h2><div class="card"><div class="highlight-grid">
@@ -513,7 +513,7 @@ function buildSections(d, t, totalCount, totalBytes, delta, history) {
       <table>
       <thead><tr><th>Album</th><th class="num">Items</th><th class="num">Photos</th><th class="num">Videos</th><th class="num">Size</th><th></th></tr></thead>
       <tbody id="albums-rows">
-      ${d.albums.map(a => `<tr data-name="${esc(a.name.toLowerCase())}"><td>${link(a.id ? `${d.server.url}/albums/${a.id}` : null, esc(a.name))}${a.shared ? ' <span class="tag">shared</span>' : ''}</td><td class="num">${fmtN(a.count)}</td><td class="num">${fmtN(a.photos)}</td><td class="num">${fmtN(a.videos)}</td><td class="num">${fmtB(a.bytes)}</td>${barTd(100 * a.bytes / maxB, 'var(--s5)')}</tr>`).join('')}
+      ${d.albums.map(a => `<tr data-name="${esc(a.name.toLowerCase())}"><td>${link(a.id ? `${d.server.displayUrl}/albums/${a.id}` : null, esc(a.name))}${a.shared ? ' <span class="tag">shared</span>' : ''}</td><td class="num">${fmtN(a.count)}</td><td class="num">${fmtN(a.photos)}</td><td class="num">${fmtN(a.videos)}</td><td class="num">${fmtB(a.bytes)}</td>${barTd(100 * a.bytes / maxB, 'var(--s5)')}</tr>`).join('')}
       </tbody>
     </table></div>`;
   } else s.albums = emptyCard('No albums found.');
@@ -528,7 +528,7 @@ function buildSections(d, t, totalCount, totalBytes, delta, history) {
       </div>
       <table><thead><tr><th>Person</th><th class="num">Items they appear in</th><th class="num">Size of those items</th><th></th></tr></thead>
       <tbody id="people-rows">
-      ${d.people.map(p => `<tr data-name="${esc(p.name.toLowerCase())}"><td>${link(p.id ? `${d.server.url}/people/${p.id}` : null, esc(p.name))}</td><td class="num">${fmtN(p.count)}</td><td class="num">${p.bytes >= 0 ? fmtB(p.bytes) : '—'}</td>${barTd(100 * p.count / maxC, 'var(--s2)')}</tr>`).join('')}
+      ${d.people.map(p => `<tr data-name="${esc(p.name.toLowerCase())}"><td>${link(p.id ? `${d.server.displayUrl}/people/${p.id}` : null, esc(p.name))}</td><td class="num">${fmtN(p.count)}</td><td class="num">${p.bytes >= 0 ? fmtB(p.bytes) : '—'}</td>${barTd(100 * p.count / maxC, 'var(--s2)')}</tr>`).join('')}
       </tbody>
       </table>
       <div class="note">Note: a photo with several people counts once for each of them, so sizes overlap.</div>
@@ -554,7 +554,7 @@ function buildSections(d, t, totalCount, totalBytes, delta, history) {
 
   if (d.topVideos && d.topVideos.length) {
     videosData = d.topVideos;
-    videosBaseUrl = d.server.url;
+    videosBaseUrl = d.server.displayUrl;
     s.videos = `<div class="card scroll">
       <div style="color:var(--ink2);font-size:13px;margin-bottom:8px">Drawn from the largest ${fmtN(d.topVideos.length)} videos by size and by duration combined</div>
       <div class="filterbar">
@@ -588,9 +588,10 @@ function buildSections(d, t, totalCount, totalBytes, delta, history) {
 
 function render(rep) {
   const d = rep.data, t = d.totals;
+  d.server.displayUrl = d.server.publicUrl || d.server.url;
   const totalCount = t.photoCount + t.videoCount;
   const totalBytes = t.photoBytes + t.videoBytes;
-  $('serverline').textContent = `${d.server.url} · Immich ${d.server.version}`;
+  $('serverline').textContent = `${d.server.displayUrl} · Immich ${d.server.version}`;
   $('when').textContent = `Updated ${new Date(rep.generatedAt).toLocaleString()}`;
 
   const sections = buildSections(d, t, totalCount, totalBytes, computeDelta(rep), rep.history || []);
@@ -617,6 +618,8 @@ async function showSettings() {
     <h2 style="margin-top:0">Connect to Immich</h2>
     <label>Immich server URL</label>
     <input id="cfg-url" placeholder="http://192.168.1.10:2283" value="${esc(c.immichUrl || '')}" ${c.envLocked.url ? 'disabled' : ''}>
+    <label>Public Display URL (optional)</label>
+    <input id="cfg-public-url" placeholder="https://photos.domain.com" value="${esc(c.publicUrl || '')}" ${c.envLocked.publicUrl ? 'disabled' : ''}>
     <label>API key ${c.apiKeySet ? '(saved — leave blank to keep)' : ''}</label>
     <input id="cfg-key" type="password" placeholder="${c.apiKeySet ? '••••••••' : 'paste your API key'}" ${c.envLocked.key ? 'disabled' : ''}>
     <label>Auto-refresh interval (hours)</label>
@@ -633,6 +636,7 @@ async function saveConfig() {
   $('cfg-err').textContent = '';
   const body = {
     immichUrl: $('cfg-url').value.trim(),
+    publicUrl: $('cfg-public-url').value.trim(),
     apiKey: $('cfg-key').value.trim(),
     refreshHours: parseFloat($('cfg-hours').value) || 24,
   };

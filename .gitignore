@@ -1,3 +1,7 @@
 data/
 node_modules/
 *.log
+
+# System & Build artifacts
+.DS_Store
+immich-atlas

@@ -23,22 +23,25 @@ const CACHE_FILE = path.join(DATA_DIR, 'report.json');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
 const HISTORY_CAP = 180; // one snapshot per refresh; caps the file at a few KB
 
-// env vars take precedence over the config file
-const ENV = {
-  url: process.env.IMMICH_URL ? process.env.IMMICH_URL.replace(/\/+$/, '') : null,
-  key: process.env.IMMICH_API_KEY || null,
-  refreshHours: process.env.REFRESH_HOURS ? parseFloat(process.env.REFRESH_HOURS) : null,
-};
-
 let fileConfig = {};
 try { fileConfig = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch {}
 
+// env vars take precedence over the config file
+const ENV = {
+  url: process.env.IMMICH_URL,
+  publicUrl: process.env.IMMICH_PUBLIC_URL,
+  key: process.env.IMMICH_API_KEY,
+  refreshHours: process.env.REFRESH_HOURS,
+};
+
 const config = () => ({
-  url: ENV.url || fileConfig.immichUrl || null,
-  key: ENV.key || fileConfig.apiKey || null,
-  refreshHours: ENV.refreshHours || fileConfig.refreshHours || 24,
+  url: ENV.url || fileConfig.immichUrl,
+  publicUrl: ENV.publicUrl || fileConfig.publicUrl || ENV.url || fileConfig.immichUrl,
+  key: ENV.key || fileConfig.apiKey,
+  refreshHours: parseFloat(ENV.refreshHours) || fileConfig.refreshHours || 24,
 });
-const configured = () => { const c = config(); return !!(c.url && c.key); };
+
+const configured = () => !!(config().url && config().key);
 
 let report = null; // { generatedAt, data, previous, history }
 let history = [];
@@ -300,7 +303,7 @@ async function collect() {
   }
 
   return {
-    server: { url: config().url, version: about.version, atlasVersion: VERSION },
+    server: { url: config().url, publicUrl: config().publicUrl, version: about.version, atlasVersion: VERSION },
     totals: {
       photoCount, videoCount, photoBytes, videoBytes,
       favCount, videoSeconds, noDateCount,
@@ -395,15 +398,17 @@ const server = http.createServer(async (req, res) => {
       const c = config();
       json(res, 200, {
         immichUrl: c.url,
+        publicUrl: c.publicUrl,
         apiKeySet: !!c.key,
         refreshHours: c.refreshHours,
         uploadDirMounted: fs.existsSync(UPLOAD_DIR),
-        envLocked: { url: !!ENV.url, key: !!ENV.key, refreshHours: !!ENV.refreshHours },
+        envLocked: { url: !!ENV.url, publicUrl: !!ENV.publicUrl, key: !!ENV.key, refreshHours: !!ENV.refreshHours },
       });
 
     } else if (req.method === 'POST' && url.pathname === '/api/config') {
       const body = JSON.parse(await readBody(req) || '{}');
       const newUrl = ENV.url || String(body.immichUrl || '').replace(/\/+$/, '');
+      const newPublicUrl = ENV.publicUrl || String(body.publicUrl || '').replace(/\/+$/, '');
       const newKey = ENV.key || (body.apiKey ? String(body.apiKey) : (fileConfig.apiKey || ''));
       if (!newUrl || !newKey) return json(res, 400, { error: 'immichUrl and apiKey are required' });
       // validate against the Immich server before saving
@@ -411,6 +416,7 @@ const server = http.createServer(async (req, res) => {
         const about = await apiWith(newUrl, newKey, '/server/about');
         fileConfig = {
           immichUrl: newUrl,
+          publicUrl: newPublicUrl,
           apiKey: newKey,
           refreshHours: body.refreshHours ? parseFloat(body.refreshHours) : (fileConfig.refreshHours || 24),
         };
